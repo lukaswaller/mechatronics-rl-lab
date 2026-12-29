@@ -377,6 +377,7 @@ class ReactionWheelCubeEnv(MJXEnvBase):
             "poke_force": poke_force,
         }
         new_metrics = {
+            **state.metrics,
             "reward/upright": r_upright,
             "reward/height": r_height,
             "reward/locomotion": r_loco,
