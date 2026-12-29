@@ -60,8 +60,11 @@ def load_policy_checkpoint(path: str | Path) -> tuple[Any, dict[str, Any]]:
 
 
 def _ensure_jax_flax_compat() -> None:
-    """Bridge JAX >=0.11 `jax.core` deprecations for older Flax/Brax releases."""
+    """Bridge JAX >=0.11 deprecations for older Flax/Brax releases."""
     import jax
+    import jax.numpy as jnp
+    import numpy as np
+    from jax.sharding import Mesh, NamedSharding, PartitionSpec
 
     if hasattr(jax, "extend") and hasattr(jax.extend, "core"):
         ext_core = jax.extend.core
@@ -69,6 +72,30 @@ def _ensure_jax_flax_compat() -> None:
             jax.core, "get_opaque_trace_state"
         ):
             jax.core.get_opaque_trace_state = ext_core.get_opaque_trace_state  # type: ignore[attr-defined]
+
+    if not hasattr(jax, "device_put_replicated"):
+        def _device_put_replicated(x: Any, devices: Any) -> Any:
+            dev_list = list(devices)
+            mesh = Mesh(np.array(dev_list), ("x",))
+            sharding = NamedSharding(mesh, PartitionSpec("x"))
+            return jax.tree_util.tree_map(
+                lambda leaf: jax.device_put(jnp.stack([jnp.asarray(leaf) for _ in dev_list]), sharding),
+                x,
+            )
+
+        jax.device_put_replicated = _device_put_replicated  # type: ignore[attr-defined]
+
+    if not hasattr(jax, "device_put_sharded"):
+        def _device_put_sharded(shards: Any, devices: Any) -> Any:
+            dev_list = list(devices)
+            mesh = Mesh(np.array(dev_list), ("x",))
+            sharding = NamedSharding(mesh, PartitionSpec("x"))
+            return jax.tree_util.tree_map(
+                lambda *xs: jax.device_put(jnp.stack([jnp.asarray(a) for a in xs]), sharding),
+                *shards,
+            )
+
+        jax.device_put_sharded = _device_put_sharded  # type: ignore[attr-defined]
 
 
 def build_inference_fn(
