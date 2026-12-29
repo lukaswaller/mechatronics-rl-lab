@@ -325,19 +325,43 @@ class ReactionWheelCubeEnv(MJXEnvBase):
             1.2,
         )
 
+        # Normalize corner alignment so sitting flat on a face (align = 1/sqrt(3)) gives 0.0,
+        # and balanced on a corner (align = 1.0) gives 1.0. Eliminates flat-face reward hacking!
+        flat_align = 1.0 / math.sqrt(3.0)
+        corner_prog = jnp.clip((corner_align - flat_align) / (1.0 - flat_align), 0.0, 1.0)
+
         r_cfg = self.cfg.rewards
-        r_upright = r_cfg.upright_weight * jnp.exp(-6.0 * (1.0 - corner_align))
-        r_height = r_cfg.height_weight * height_frac
-        r_balance_bonus = jnp.where(tilt_deg < 8.0, r_cfg.balance_bonus, 0.0)
+        r_upright = r_cfg.upright_weight * (corner_prog**2)
+        r_height = (r_cfg.height_weight * 2.0) * height_frac
+        r_balance_bonus = jnp.where(tilt_deg < 8.0, r_cfg.balance_bonus * 2.0, 0.0)
 
         ang_vel = data.qvel[3:6]
         wheel_vel = data.qvel[6:9]
         wheel_sat = jnp.abs(wheel_vel) / self.cfg.actuator.max_wheel_rad_s
 
-        p_ang = r_cfg.ang_vel_penalty * jnp.sum(ang_vel**2)
-        p_wheel = r_cfg.wheel_speed_penalty * jnp.sum(wheel_sat**2)
-        p_torque = r_cfg.torque_penalty * jnp.sum((applied_torque / self.cfg.actuator.max_brake_torque_nm) ** 2)
-        p_rate = r_cfg.action_rate_penalty * jnp.sum((action - state.info["prev_action"]) ** 2)
+        # Gate stabilizing penalties so Phase 1/2 are NOT penalized for spinning up flywheels
+        # or generating angular velocity while jumping off a flat face.
+        balance_gate = jnp.where(
+            self.cfg.phase == 0,
+            1.0,
+            jnp.clip((height_frac - 0.55) / 0.45, 0.0, 1.0),
+        )
+        p_ang = r_cfg.ang_vel_penalty * balance_gate * jnp.sum(ang_vel**2)
+        p_wheel = r_cfg.wheel_speed_penalty * (0.01 + 0.99 * balance_gate) * jnp.sum(wheel_sat**2)
+        p_torque = r_cfg.torque_penalty * (0.05 + 0.95 * balance_gate) * jnp.sum(
+            (applied_torque / self.cfg.actuator.max_brake_torque_nm) ** 2
+        )
+        p_rate = r_cfg.action_rate_penalty * (0.1 + 0.9 * balance_gate) * jnp.sum(
+            (action - state.info["prev_action"]) ** 2
+        )
+
+        # Small exploration bonus for building flywheel angular momentum while flat on a face
+        # (capped at +0.12/step vs +8.5/step when balanced on corner, so it never stays flat).
+        r_spinup = jnp.where(
+            (self.cfg.phase >= 1) & (height_frac < 0.15),
+            0.15 * jnp.clip(jnp.max(wheel_sat), 0.0, 0.8),
+            0.0,
+        )
 
         # Phase 2 locomotion reward: progress toward 2D target waypoint
         target_xy = state.info["target_xy"]
@@ -351,7 +375,9 @@ class ReactionWheelCubeEnv(MJXEnvBase):
             0.0,
         )
 
-        reward = r_upright + r_height + r_balance_bonus + r_loco - (p_ang + p_wheel + p_torque + p_rate)
+        reward = r_upright + r_height + r_balance_bonus + r_spinup + r_loco - (
+            p_ang + p_wheel + p_torque + p_rate
+        )
 
         # Early termination only in Phase 0 if cube falls flat; Phase 1/2 allow recovery & jumping!
         fell_in_phase0 = (self.cfg.phase == 0) & (com_z < self.cfg.half_side_m + 0.015)

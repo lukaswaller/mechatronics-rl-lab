@@ -13,16 +13,24 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
-def _extract_series(snapshots: list[dict[str, Any]], key: str) -> tuple[np.ndarray, np.ndarray]:
+def _extract_series(
+    snapshots: list[dict[str, Any]], key: str, per_step: bool = False
+) -> tuple[np.ndarray, np.ndarray]:
     steps: list[float] = []
     vals: list[float] = []
     for s in snapshots:
         if key in s:
+            val = float(s[key])
             steps.append(float(s["timestep"]) / 1e6)
-            vals.append(float(s[key]))
+            vals.append(val)
         elif "metrics" in s and key in s["metrics"]:
+            val = float(s["metrics"][key])
+            if per_step:
+                ep_len = float(s["metrics"].get("eval/avg_episode_length", 1.0))
+                if ep_len > 1.0:
+                    val /= ep_len
             steps.append(float(s["timestep"]) / 1e6)
-            vals.append(float(s["metrics"][key]))
+            vals.append(val)
     return np.asarray(steps, dtype=np.float64), np.asarray(vals, dtype=np.float64)
 
 
@@ -84,7 +92,7 @@ def plot_learning_curves(
 
     # Panel 2: Tilt Error (deg) or Upright Reward
     ax = axes[0, 1]
-    xt, yt = _extract_series(snapshots, "eval/episode_hw/tilt_deg")
+    xt, yt = _extract_series(snapshots, "eval/episode_hw/tilt_deg", per_step=True)
     if len(xt) == 0:
         xt, yt = _extract_series(snapshots, "hw/tilt_deg")
     if len(xt) > 0:
@@ -103,7 +111,7 @@ def plot_learning_curves(
 
     # Panel 3: Flywheel Saturation
     ax = axes[1, 0]
-    xs, ys = _extract_series(snapshots, "eval/episode_hw/wheel_saturation_max")
+    xs, ys = _extract_series(snapshots, "eval/episode_hw/wheel_saturation_max", per_step=True)
     if len(xs) == 0:
         xs, ys = _extract_series(snapshots, "hw/wheel_saturation_max")
     if len(xs) > 0:
