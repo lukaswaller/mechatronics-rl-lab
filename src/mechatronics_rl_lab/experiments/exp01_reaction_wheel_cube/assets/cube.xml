@@ -1,8 +1,8 @@
 <mujoco model="reaction_wheel_cube">
   <compiler angle="radian" autolimits="true"/>
 
-  <!-- MJX-optimized Newton solver with 500 Hz physics step -->
-  <option timestep="0.002" gravity="0 0 -9.81" integrator="implicitfast" solver="Newton" iterations="4" ls_iterations="4"/>
+  <!-- MJX-optimized Newton solver with 500 Hz physics step (8 iters for stiff snap-brake contact stability) -->
+  <option timestep="0.002" gravity="0 0 -9.81" integrator="implicitfast" solver="Newton" iterations="8" ls_iterations="8"/>
 
   <visual>
     <headlight diffuse="0.65 0.65 0.68" ambient="0.35 0.35 0.38" specular="0.15 0.15 0.15"/>

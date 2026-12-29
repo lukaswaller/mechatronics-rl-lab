@@ -204,7 +204,7 @@ def train_ppo(
         eval_env=eval_env,
         num_timesteps=ppo_cfg.total_timesteps,
         num_evals=ppo_cfg.num_evals,
-        reward_scaling=1.0,
+        reward_scaling=0.1,
         episode_length=ppo_cfg.episode_length,
         normalize_observations=True,
         action_repeat=1,

@@ -297,8 +297,17 @@ class ReactionWheelCubeEnv(MJXEnvBase):
         target_delta = jnp.where(self.cfg.phase >= 2, raw_delta, jnp.zeros(2, dtype=jnp.float32))
         phase_vec = jnp.array([float(self.cfg.phase) / 2.0, float(self.cfg.phase >= 2)], dtype=jnp.float32)
 
-        return jnp.concatenate(
-            [noisy_g, noisy_gyro * 0.1, wheel_norm, torque_norm, prev_action, target_delta, phase_vec]
+        return jnp.clip(
+            jnp.nan_to_num(
+                jnp.concatenate(
+                    [noisy_g, noisy_gyro * 0.1, wheel_norm, torque_norm, prev_action, target_delta, phase_vec]
+                ),
+                nan=0.0,
+                posinf=10.0,
+                neginf=-10.0,
+            ),
+            -10.0,
+            10.0,
         )
 
     def step(self, state: Any, action: Any) -> Any:
@@ -309,7 +318,7 @@ class ReactionWheelCubeEnv(MJXEnvBase):
         rng, k_poke, k_obs = jax.random.split(state.info["rng"], 3)
         step_count = state.info["step_count"] + 1
 
-        action = jnp.clip(action, -1.0, 1.0)
+        action = jnp.clip(jnp.nan_to_num(action, nan=0.0, posinf=1.0, neginf=-1.0), -1.0, 1.0)
         drive_cmd = action[0:3]
         # Mechanical snap brake is completely disengaged (0.0) for action <= 0.25 so wheels spin up freely
         brake_cmd = jnp.clip((action[3:6] - 0.25) / 0.75, 0.0, 1.0)
@@ -353,9 +362,10 @@ class ReactionWheelCubeEnv(MJXEnvBase):
 
         # Compute physics reward terms
         quat = data.qpos[3:7]
+        quat = quat / (jnp.linalg.norm(quat) + 1e-8)
         gravity_body = _quat_rotate_inv_jax(quat, jnp.array([0.0, 0.0, -1.0], dtype=jnp.float32))
         corner_align = _corner_alignment_jax(gravity_body)  # 1.0 when perfectly balanced on a corner
-        tilt_rad = jnp.arccos(jnp.clip(corner_align, -1.0, 1.0))
+        tilt_rad = jnp.arccos(jnp.clip(corner_align, -0.999999, 0.999999))
         tilt_deg = tilt_rad * (180.0 / jnp.pi)
 
         com_z = data.qpos[2]
@@ -399,8 +409,9 @@ class ReactionWheelCubeEnv(MJXEnvBase):
         # Once upright near a corner, release mechanical snap brake and balance using smooth motor drive torque
         p_brake_upright = 0.40 * balance_gate * jnp.sum(brake_cmd**2)
 
-        # Horizontal flywheel angular-momentum shaping while flat (vertical wheel spin gives 0 via cross product!)
-        horiz_wheel_sat = jnp.linalg.norm(jnp.cross(wheel_vel / self.cfg.actuator.max_wheel_rad_s, gravity_body))
+        # Horizontal flywheel angular-momentum shaping while flat (safe norm avoids sqrt(0) issues)
+        cross_wg = jnp.cross(wheel_vel / self.cfg.actuator.max_wheel_rad_s, gravity_body)
+        horiz_wheel_sat = jnp.sqrt(jnp.sum(cross_wg**2) + 1e-8)
         r_spinup = jnp.where(
             (self.cfg.phase >= 1) & (height_frac < 0.15),
             0.25 * jnp.clip(horiz_wheel_sat / 0.45, 0.0, 1.0),
@@ -425,15 +436,22 @@ class ReactionWheelCubeEnv(MJXEnvBase):
 
         # Early termination only in Phase 0 if cube falls flat; Phase 1/2 allow recovery & jumping!
         fell_in_phase0 = (self.cfg.phase == 0) & (com_z < self.cfg.half_side_m + 0.015)
-        nan_guard = jnp.isnan(data.qpos).any() | jnp.isnan(data.qvel).any()
+        nan_guard = (
+            jnp.isnan(data.qpos).any()
+            | jnp.isnan(data.qvel).any()
+            | jnp.isinf(data.qpos).any()
+            | jnp.isinf(data.qvel).any()
+            | jnp.isnan(reward)
+        )
         done = jnp.where(fell_in_phase0 | nan_guard, 1.0, 0.0)
-        reward = jnp.where(nan_guard, 0.0, reward)
+        reward = jnp.nan_to_num(jnp.where(nan_guard, 0.0, reward), nan=0.0, posinf=0.0, neginf=0.0)
+        safe_applied_torque = jnp.nan_to_num(applied_torque, nan=0.0, posinf=0.0, neginf=0.0)
 
         obs = self._get_obs_jax(
             data=data,
             rng_key=k_obs,
             gyro_bias=state.info["gyro_bias"],
-            prev_torque=applied_torque,
+            prev_torque=safe_applied_torque,
             prev_action=action,
             target_xy=target_xy,
         )
@@ -442,17 +460,17 @@ class ReactionWheelCubeEnv(MJXEnvBase):
             **state.info,
             "rng": rng,
             "step_count": step_count,
-            "prev_torque": applied_torque,
+            "prev_torque": safe_applied_torque,
             "prev_action": action,
             "poke_force": poke_force,
         }
         new_metrics = {
             **state.metrics,
-            "reward/upright": r_upright,
-            "reward/height": r_height,
-            "reward/locomotion": r_loco,
-            "hw/wheel_saturation_max": jnp.max(wheel_sat),
-            "hw/tilt_deg": tilt_deg,
+            "reward/upright": jnp.nan_to_num(jnp.where(nan_guard, 0.0, r_upright), nan=0.0),
+            "reward/height": jnp.nan_to_num(jnp.where(nan_guard, 0.0, r_height), nan=0.0),
+            "reward/locomotion": jnp.nan_to_num(jnp.where(nan_guard, 0.0, r_loco), nan=0.0),
+            "hw/wheel_saturation_max": jnp.nan_to_num(jnp.where(nan_guard, 0.0, jnp.max(wheel_sat)), nan=0.0),
+            "hw/tilt_deg": jnp.nan_to_num(jnp.where(nan_guard, 54.73, tilt_deg), nan=54.73),
         }
         return self._make_state(
             pipeline_state=data,
