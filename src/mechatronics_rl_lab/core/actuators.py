@@ -18,13 +18,13 @@ from typing import Any
 
 @dataclass(frozen=True)
 class ReactionWheelActuatorConfig:
-    """Physical limits for a brushless reaction-wheel actuator (Nidec 24H / Cubli class)."""
+    """Physical limits for a brushless reaction-wheel actuator + snap brake (ETH Cubli class)."""
 
-    max_motor_torque_nm: float = 0.85
-    max_brake_torque_nm: float = 2.80
+    max_motor_torque_nm: float = 0.95
+    max_brake_torque_nm: float = 6.50
     max_wheel_rpm: float = 6000.0
-    motor_viscous_damping: float = 0.0004
-    torque_time_constant_s: float = 0.008
+    motor_viscous_damping: float = 0.00008
+    torque_time_constant_s: float = 0.006
 
     @property
     def max_wheel_rad_s(self) -> float:
@@ -81,24 +81,20 @@ def compute_wheel_torque(
 
     raw_drive_torque = drive * cfg.max_motor_torque_nm * back_emf_scale * motor_strength_scale
 
-    # Mechanical / regenerative brake always opposes wheel rotation smoothly around 0 rad/s.
-    vel_sign = xp.tanh(wheel_vel_rad_s / 5.0)
+    # Mechanical / regenerative snap brake opposes wheel rotation smoothly around 0 rad/s.
+    vel_sign = xp.tanh(wheel_vel_rad_s / 8.0)
     brake_torque = -brake * cfg.max_brake_torque_nm * vel_sign * motor_strength_scale
 
-    # When brake is strongly engaged, it dominates motor drive.
+    # When brake is engaged, mechanical caliper dominates motor drive.
     target_torque = (1.0 - brake) * raw_drive_torque + brake_torque
 
-    # First-order electrical / ESC response lag.
+    # First-order electrical / servo response lag (viscous bearing damping is handled by MuJoCo joint damping).
     alpha = dt / (cfg.torque_time_constant_s + dt)
     lagged_torque = prev_torque_nm + alpha * (target_torque - prev_torque_nm)
 
-    # Bearing viscous friction.
-    viscous = -cfg.motor_viscous_damping * wheel_vel_rad_s
-    applied_torque = lagged_torque + viscous
-
     # Hard physical clamp so numerical overshoots never exceed peak brake rating.
     hard_limit = cfg.max_brake_torque_nm * 1.15
-    applied_torque = xp.clip(applied_torque, -hard_limit, hard_limit)
+    applied_torque = xp.clip(lagged_torque, -hard_limit, hard_limit)
 
     saturation_ratio = xp.abs(wheel_vel_rad_s) / max_vel
     return applied_torque, saturation_ratio

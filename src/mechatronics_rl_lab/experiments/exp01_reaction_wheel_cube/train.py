@@ -35,7 +35,7 @@ def render_experiment_progression(
     render_cfg: RenderConfig,
     checkpoint_dir: str | Path,
     output_dir: str | Path,
-    rollout_steps: int = 400,
+    rollout_steps: int = 500,
 ) -> tuple[Path, Path]:
     """Render all saved milestone checkpoints into side-by-side & sequential MP4s."""
     import jax
@@ -46,8 +46,15 @@ def render_experiment_progression(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     ckpts = sorted(ckpt_dir.glob("step_*.pkl"))
-    if not ckpts and (ckpt_dir / "final_policy.pkl").exists():
-        ckpts = [ckpt_dir / "final_policy.pkl"]
+    final_ckpt = ckpt_dir / "final_policy.pkl"
+    if final_ckpt.exists():
+        if not ckpts:
+            ckpts = [final_ckpt]
+        else:
+            _, last_meta = load_policy_checkpoint(ckpts[-1])
+            _, final_meta = load_policy_checkpoint(final_ckpt)
+            if int(final_meta.get("timestep", 0)) > int(last_meta.get("timestep", -1)):
+                ckpts.append(final_ckpt)
 
     side_clips: list[tuple[str, list[np.ndarray]]] = []
     seq_clips: list[tuple[str, str, list[np.ndarray]]] = []

@@ -89,7 +89,9 @@ def render_rollout_mp4(
     finally:
         renderer.close()
 
-    with imageio.get_writer(str(out), fps=cfg.fps, codec="libx264", quality=8) as writer:
+    with imageio.get_writer(
+        str(out), fps=cfg.fps, codec="libx264", pixelformat="yuv420p", quality=7
+    ) as writer:
         for frame in frames:
             writer.append_data(frame)
 

@@ -139,27 +139,64 @@ class ReactionWheelCubeEnv(MJXEnvBase):
         import jax.numpy as jnp
         from mujoco import mjx
 
-        rng, k_pos, k_ang, k_wheel, k_bias, k_motor, k_target = jax.random.split(rng, 7)
+        rng, k_pos, k_ang, k_wheel, k_bias, k_motor, k_target, k_mix = jax.random.split(rng, 8)
 
         qpos = jnp.zeros(self._mj_model.nq, dtype=jnp.float32)
         qvel = jnp.zeros(self._mj_model.nv, dtype=jnp.float32)
 
+        # Sample an arbitrary corner-near state (covers all 8 corners with jump-arrival tilt/velocity)
+        k_c1, k_c2, k_c3, k_c4 = jax.random.split(k_mix, 4)
+        base_q = jnp.array(CORNER_EQUILIBRIUM_QUAT, dtype=jnp.float32)
+        # Random yaw by multiples of pi/2 + continuous yaw, and random upside-down flip to cover all 8 corners
+        flip = jax.random.bernoulli(k_c1, 0.5)
+        q_flip = jnp.where(
+            flip,
+            jnp.array([0.0, 1.0, 0.0, 0.0], dtype=jnp.float32),
+            jnp.array([1.0, 0.0, 0.0, 0.0], dtype=jnp.float32),
+        )
+        # Quaternion product q_yaw * base_q * q_flip
+        def _qmul(a: Any, b: Any) -> Any:
+            return jnp.array(
+                [
+                    a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+                    a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+                    a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+                    a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
+                ],
+                dtype=jnp.float32,
+            )
+
+        c_yaw = jax.random.uniform(k_c2, (), minval=-jnp.pi, maxval=jnp.pi)
+        q_cyaw = jnp.array([jnp.cos(c_yaw * 0.5), 0.0, 0.0, jnp.sin(c_yaw * 0.5)], dtype=jnp.float32)
+        corner_q = _qmul(q_cyaw, _qmul(base_q, q_flip))
+        perturb_scale = 0.04 if self.cfg.phase == 0 else 0.08
+        corner_q = corner_q + jax.random.normal(k_c3, (4,)) * perturb_scale
+        corner_q = corner_q / (jnp.linalg.norm(corner_q) + 1e-8)
+        corner_z = jnp.array(self.cfg.corner_com_height_m + 0.002, dtype=jnp.float32)
+        corner_body_vel = jax.random.uniform(k_c4, (3,), minval=-1.2, maxval=1.2)
+        corner_wheel_vel = jax.random.uniform(k_wheel, (3,), minval=-60.0, maxval=60.0)
+
+        # Flat-face spawn state
+        yaw = jax.random.uniform(k_ang, (), minval=-jnp.pi, maxval=jnp.pi)
+        flat_q = jnp.array([jnp.cos(yaw * 0.5), 0.0, 0.0, jnp.sin(yaw * 0.5)], dtype=jnp.float32)
+        flat_z = jnp.array(self.cfg.half_side_m + 0.001, dtype=jnp.float32)
+
         if self.cfg.phase == 0:
-            # Phase 0: Start near corner equilibrium with small random tilt perturbation
-            base_q = jnp.array(CORNER_EQUILIBRIUM_QUAT, dtype=jnp.float32)
-            perturb = jax.random.normal(k_ang, (4,)) * 0.04
-            quat = base_q + perturb
-            quat = quat / (jnp.linalg.norm(quat) + 1e-8)
-            z0 = self.cfg.corner_com_height_m + 0.002
-            qpos = qpos.at[0:3].set(jnp.array([0.0, 0.0, z0], dtype=jnp.float32))
-            qpos = qpos.at[3:7].set(quat)
-            qvel = qvel.at[6:9].set(jax.random.uniform(k_wheel, (3,), minval=-40.0, maxval=40.0))
+            qpos = qpos.at[0:3].set(jnp.array([0.0, 0.0, corner_z], dtype=jnp.float32))
+            qpos = qpos.at[3:7].set(corner_q)
+            qvel = qvel.at[6:9].set(corner_wheel_vel)
         else:
-            # Phase 1 (jump-up) & Phase 2 (locomotion): Start flat on a face with random yaw
-            yaw = jax.random.uniform(k_ang, (), minval=-jnp.pi, maxval=jnp.pi)
-            quat = jnp.array([jnp.cos(yaw * 0.5), 0.0, 0.0, jnp.sin(yaw * 0.5)], dtype=jnp.float32)
-            qpos = qpos.at[0:3].set(jnp.array([0.0, 0.0, self.cfg.half_side_m + 0.001], dtype=jnp.float32))
-            qpos = qpos.at[3:7].set(quat)
+            use_corner = (self.cfg.phase == 1) & (
+                jax.random.uniform(k_pos, ()) < self.cfg.mixed_corner_init_prob
+            )
+            z_init = jnp.where(use_corner, corner_z, flat_z)
+            q_init = jnp.where(use_corner, corner_q, flat_q)
+            w_body_init = jnp.where(use_corner, corner_body_vel, jnp.zeros(3, dtype=jnp.float32))
+            w_wheel_init = jnp.where(use_corner, corner_wheel_vel, jnp.zeros(3, dtype=jnp.float32))
+            qpos = qpos.at[0:3].set(jnp.array([0.0, 0.0, z_init], dtype=jnp.float32))
+            qpos = qpos.at[3:7].set(q_init)
+            qvel = qvel.at[3:6].set(w_body_init)
+            qvel = qvel.at[6:9].set(w_wheel_init)
 
         data = mjx.make_data(self._mjx_model)
         data = data.replace(qpos=qpos, qvel=qvel)
@@ -256,7 +293,8 @@ class ReactionWheelCubeEnv(MJXEnvBase):
 
         wheel_norm = noisy_wheel / self.cfg.actuator.max_wheel_rad_s
         torque_norm = prev_torque / self.cfg.actuator.max_brake_torque_nm
-        target_delta = jnp.clip(target_xy - data.qpos[0:2], -3.0, 3.0)
+        raw_delta = jnp.clip(target_xy - data.qpos[0:2], -3.0, 3.0)
+        target_delta = jnp.where(self.cfg.phase >= 2, raw_delta, jnp.zeros(2, dtype=jnp.float32))
         phase_vec = jnp.array([float(self.cfg.phase) / 2.0, float(self.cfg.phase >= 2)], dtype=jnp.float32)
 
         return jnp.concatenate(
@@ -273,15 +311,17 @@ class ReactionWheelCubeEnv(MJXEnvBase):
 
         action = jnp.clip(action, -1.0, 1.0)
         drive_cmd = action[0:3]
-        brake_cmd = 0.5 * (action[3:6] + 1.0)  # Map [-1, 1] -> [0, 1]
+        # Mechanical snap brake is completely disengaged (0.0) for action <= 0.25 so wheels spin up freely
+        brake_cmd = jnp.clip((action[3:6] - 0.25) / 0.75, 0.0, 1.0)
 
-        # External lateral disturbance ("poke") impulse
-        poke_force = compute_poke_force_jax(
+        # External lateral disturbance ("poke") impulse: disabled in Phase 1 so jump-up is 100% autonomous
+        raw_poke = compute_poke_force_jax(
             step_count=step_count,
             rng_key=k_poke,
             current_force=state.info["poke_force"],
             cfg=self.cfg.domain_rand.poke,
         )
+        poke_force = jnp.where(self.cfg.phase == 1, jnp.zeros(3, dtype=jnp.float32), raw_poke)
 
         prev_pos_xy = state.pipeline_state.qpos[0:2]
         prev_torque = state.info["prev_torque"]
@@ -326,18 +366,20 @@ class ReactionWheelCubeEnv(MJXEnvBase):
         )
 
         # Normalize corner alignment so sitting flat on a face (align = 1/sqrt(3)) gives 0.0,
-        # and balanced on a corner (align = 1.0) gives 1.0. Eliminates flat-face reward hacking!
+        # edge (align = sqrt(2/3)) gives ~0.566, and balanced on a corner (align = 1.0) gives 1.0.
         flat_align = 1.0 / math.sqrt(3.0)
         corner_prog = jnp.clip((corner_align - flat_align) / (1.0 - flat_align), 0.0, 1.0)
-
-        r_cfg = self.cfg.rewards
-        r_upright = r_cfg.upright_weight * (corner_prog**2)
-        r_height = (r_cfg.height_weight * 2.0) * height_frac
-        r_balance_bonus = jnp.where(tilt_deg < 8.0, r_cfg.balance_bonus * 2.0, 0.0)
 
         ang_vel = data.qvel[3:6]
         wheel_vel = data.qvel[6:9]
         wheel_sat = jnp.abs(wheel_vel) / self.cfg.actuator.max_wheel_rad_s
+
+        r_cfg = self.cfg.rewards
+        r_height = 3.0 * height_frac
+        r_upright = 4.0 * (corner_prog**2)
+        # Settled corner-standing reward: peaks at +6.0/step ONLY when standing calmly near a corner (0 on edge or mid-tumble)
+        r_stand = 6.0 * jnp.exp(-0.04 * (tilt_deg**2)) * jnp.exp(-0.25 * jnp.sum(ang_vel**2))
+        r_balance_bonus = jnp.where(tilt_deg < 8.0, 2.0, 0.0)
 
         # Gate stabilizing penalties so Phase 1/2 are NOT penalized for spinning up flywheels
         # or generating angular velocity while jumping off a flat face.
@@ -348,18 +390,20 @@ class ReactionWheelCubeEnv(MJXEnvBase):
         )
         p_ang = r_cfg.ang_vel_penalty * balance_gate * jnp.sum(ang_vel**2)
         p_wheel = r_cfg.wheel_speed_penalty * (0.01 + 0.99 * balance_gate) * jnp.sum(wheel_sat**2)
-        p_torque = r_cfg.torque_penalty * (0.05 + 0.95 * balance_gate) * jnp.sum(
+        p_torque = r_cfg.torque_penalty * (0.03 + 0.97 * balance_gate) * jnp.sum(
             (applied_torque / self.cfg.actuator.max_brake_torque_nm) ** 2
         )
-        p_rate = r_cfg.action_rate_penalty * (0.1 + 0.9 * balance_gate) * jnp.sum(
+        p_rate = r_cfg.action_rate_penalty * (0.05 + 0.95 * balance_gate) * jnp.sum(
             (action - state.info["prev_action"]) ** 2
         )
+        # Once upright near a corner, release mechanical snap brake and balance using smooth motor drive torque
+        p_brake_upright = 0.40 * balance_gate * jnp.sum(brake_cmd**2)
 
-        # Small exploration bonus for building flywheel angular momentum while flat on a face
-        # (capped at +0.12/step vs +8.5/step when balanced on corner, so it never stays flat).
+        # Horizontal flywheel angular-momentum shaping while flat (vertical wheel spin gives 0 via cross product!)
+        horiz_wheel_sat = jnp.linalg.norm(jnp.cross(wheel_vel / self.cfg.actuator.max_wheel_rad_s, gravity_body))
         r_spinup = jnp.where(
             (self.cfg.phase >= 1) & (height_frac < 0.15),
-            0.15 * jnp.clip(jnp.max(wheel_sat), 0.0, 0.8),
+            0.25 * jnp.clip(horiz_wheel_sat / 0.45, 0.0, 1.0),
             0.0,
         )
 
@@ -375,8 +419,8 @@ class ReactionWheelCubeEnv(MJXEnvBase):
             0.0,
         )
 
-        reward = r_upright + r_height + r_balance_bonus + r_spinup + r_loco - (
-            p_ang + p_wheel + p_torque + p_rate
+        reward = r_upright + r_height + r_stand + r_balance_bonus + r_spinup + r_loco - (
+            p_ang + p_wheel + p_torque + p_rate + p_brake_upright
         )
 
         # Early termination only in Phase 0 if cube falls flat; Phase 1/2 allow recovery & jumping!
@@ -465,6 +509,11 @@ def rollout_cube_cpu(
         noisy_g, noisy_gyro, noisy_wheel = add_imu_noise_np(
             rng, gravity_body, gyro_body, wheel_vel, gyro_bias, cfg.imu
         )
+        target_delta_np = (
+            np.clip(target_vec - mj_data.qpos[0:2].astype(np.float32), -3.0, 3.0)
+            if cfg.phase >= 2
+            else np.zeros(2, dtype=np.float32)
+        )
         obs = np.concatenate(
             [
                 noisy_g,
@@ -472,16 +521,20 @@ def rollout_cube_cpu(
                 noisy_wheel / cfg.actuator.max_wheel_rad_s,
                 prev_torque / cfg.actuator.max_brake_torque_nm,
                 prev_action,
-                np.clip(target_vec - mj_data.qpos[0:2].astype(np.float32), -3.0, 3.0),
+                target_delta_np,
                 np.array([float(cfg.phase) / 2.0, float(cfg.phase >= 2)], dtype=np.float32),
             ]
         ).astype(np.float32)
 
         action = np.clip(np.asarray(policy_fn(obs), dtype=np.float32), -1.0, 1.0)
         drive_cmd = action[0:3]
-        brake_cmd = 0.5 * (action[3:6] + 1.0)
+        brake_cmd = np.clip((action[3:6] - 0.25) / 0.75, 0.0, 1.0)
 
-        poke_force = compute_poke_force_np(step, rng, poke_force, cfg.domain_rand.poke)
+        poke_force = (
+            np.zeros(3, dtype=np.float32)
+            if cfg.phase == 1
+            else compute_poke_force_np(step, rng, poke_force, cfg.domain_rand.poke)
+        )
 
         applied_torque = prev_torque
         for _ in range(n_substeps):

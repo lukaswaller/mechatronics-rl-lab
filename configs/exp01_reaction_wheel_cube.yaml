@@ -15,12 +15,12 @@ physics:
 hardware:
   # Cube chassis: 15 cm side length, ~1.2 kg total mass with 3 flywheels
   cube_side_m: 0.15
-  # Brushless motor + reaction wheel limits
-  max_motor_torque_nm: 0.85       # Peak continuous/burst drive torque
-  max_brake_torque_nm: 2.80       # Mechanical/regenerative braking torque for jump-up impulse
-  max_wheel_rpm: 6000.0           # ~628.3 rad/s saturation limit
-  motor_viscous_damping: 0.0004   # N*m*s/rad
-  torque_time_constant_s: 0.008   # First-order electrical/ESC lag
+  # Brushless motor + mechanical servo snap-brake limits (ETH Zurich Cubli class)
+  max_motor_torque_nm: 0.95       # Peak continuous/burst BLDC drive torque (Maxon EC45 class)
+  max_brake_torque_nm: 6.50       # Servo caliper mechanical braking torque (~40ms stop for jump-up)
+  max_wheel_rpm: 6000.0           # ~628.3 rad/s back-EMF saturation limit
+  motor_viscous_damping: 0.00008  # N*m*s/rad (modeled in MuJoCo hinge damping)
+  torque_time_constant_s: 0.006   # First-order electrical/servo lag
   # Realistic IMU (MPU6050-class) observation model
   imu_accel_noise_std: 0.08       # m/s^2
   imu_gyro_noise_std: 0.02        # rad/s

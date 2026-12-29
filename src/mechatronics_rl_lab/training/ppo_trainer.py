@@ -105,17 +105,24 @@ def build_inference_fn(
     policy_hidden_layers: Sequence[int] = (256, 256, 128),
     value_hidden_layers: Sequence[int] = (256, 256, 128),
     deterministic: bool = True,
+    normalize_observations: bool = True,
 ) -> Callable[[Any, Any], tuple[Any, dict[str, Any]]]:
     """Reconstruct a Brax PPO inference function from saved parameters."""
     _ensure_jax_flax_compat()
+    from brax.training.acme import running_statistics
     from brax.training.agents.ppo import networks as ppo_networks
 
+    preprocess_fn = running_statistics.normalize if normalize_observations else (lambda x, y: x)
     network_factory = functools.partial(
         ppo_networks.make_ppo_networks,
         policy_hidden_layer_sizes=tuple(policy_hidden_layers),
         value_hidden_layer_sizes=tuple(value_hidden_layers),
     )
-    ppo_net = network_factory(obs_size, action_size)
+    ppo_net = network_factory(
+        obs_size,
+        action_size,
+        preprocess_observations_fn=preprocess_fn,
+    )
     make_policy = ppo_networks.make_inference_fn(ppo_net)
     return make_policy(params, deterministic=deterministic)
 

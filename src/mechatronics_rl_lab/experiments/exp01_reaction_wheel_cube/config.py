@@ -45,6 +45,7 @@ class CubeEnvConfig:
     episode_length: int = 1000
     cube_side_m: float = 0.15
     phase: int = 0  # 0=corner_balance, 1=jump_up, 2=locomotion
+    mixed_corner_init_prob: float = 0.25  # Training-only corner-capture curriculum in Phase 1 (0.0 for eval)
     target_radius_m: float = 1.5
     actuator: ReactionWheelActuatorConfig = field(default_factory=ReactionWheelActuatorConfig)
     imu: IMUSensorConfig = field(default_factory=IMUSensorConfig)
@@ -78,11 +79,11 @@ def load_exp01_config(
     exp = raw.get("experiment", {})
 
     actuator = ReactionWheelActuatorConfig(
-        max_motor_torque_nm=float(hw.get("max_motor_torque_nm", 0.85)),
-        max_brake_torque_nm=float(hw.get("max_brake_torque_nm", 2.80)),
+        max_motor_torque_nm=float(hw.get("max_motor_torque_nm", 0.95)),
+        max_brake_torque_nm=float(hw.get("max_brake_torque_nm", 6.50)),
         max_wheel_rpm=float(hw.get("max_wheel_rpm", 6000.0)),
-        motor_viscous_damping=float(hw.get("motor_viscous_damping", 0.0004)),
-        torque_time_constant_s=float(hw.get("torque_time_constant_s", 0.008)),
+        motor_viscous_damping=float(hw.get("motor_viscous_damping", 0.00008)),
+        torque_time_constant_s=float(hw.get("torque_time_constant_s", 0.006)),
     )
     imu = IMUSensorConfig(
         accel_noise_std=float(hw.get("imu_accel_noise_std", 0.08)),

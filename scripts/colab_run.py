@@ -109,8 +109,9 @@ def main() -> None:
         )
 
         env = ReactionWheelCubeEnv(env_cfg)
-        eval_env = ReactionWheelCubeEnv(env_cfg)
-        _, _, report = train_ppo(
+        # Eval always tests 100% pure flat-face spawns (zero corner-init assist!)
+        eval_env = ReactionWheelCubeEnv(replace(env_cfg, mixed_corner_init_prob=0.0))
+        make_infer_fn, trained_params, report = train_ppo(
             env=env,
             eval_env=eval_env,
             ppo_cfg=ppo_cfg,
@@ -118,6 +119,31 @@ def main() -> None:
             experiment_name=f"{exp_meta.get('name', 'exp01')}_phase{args.phase}",
         )
         print("\n" + report.to_markdown())
+
+        # Deterministic CPU physics rollout check on final trained policy
+        import jax
+        import jax.numpy as jnp
+        import numpy as np
+        from mechatronics_rl_lab.experiments.exp01_reaction_wheel_cube.env import rollout_cube_cpu
+
+        jit_policy = jax.jit(make_infer_fn(trained_params, deterministic=True))
+        k0 = jax.random.PRNGKey(0)
+        _, check_traj = rollout_cube_cpu(
+            cfg=env_cfg,
+            policy_fn=lambda obs: np.asarray(jit_policy(jnp.asarray(obs), k0)[0], dtype=np.float32),
+            stage_label="Final Verification",
+            num_steps=500,
+            seed=0,
+        )
+        tilts = [t.tilt_deg for _, _, t, _ in check_traj]
+        heights = [t.cube_height_cm for _, _, t, _ in check_traj]
+        rpms = [max(abs(r) for r in t.wheel_rpm) for _, _, t, _ in check_traj]
+        print(
+            f"[physics_verify] peak_rpm={max(rpms):.0f} RPM | "
+            f"max_com_height={max(heights):.2f} cm (corner=12.99 cm) | "
+            f"min_tilt={min(tilts):.2f} deg | "
+            f"settled_tilt_last_2s={float(np.mean(tilts[-100:])):.2f} deg"
+        )
 
         plot_learning_curves(out_dir / "benchmarks.json", out_dir / "learning_curves.png")
         render_experiment_progression(

@@ -49,12 +49,14 @@ def build_side_by_side_mp4(
     out.parent.mkdir(parents=True, exist_ok=True)
 
     num_frames = min(len(frames) for _, frames in labeled_clips)
-    header_h = 44
+    header_h = 48
     total_w = tile_width * len(labeled_clips)
     total_h = tile_height + header_h
     font = _load_font(20)
 
-    with imageio.get_writer(str(out), fps=fps, codec="libx264", quality=8) as writer:
+    with imageio.get_writer(
+        str(out), fps=fps, codec="libx264", pixelformat="yuv420p", quality=7
+    ) as writer:
         for i in range(num_frames):
             canvas = Image.new("RGB", (total_w, total_h), (12, 16, 24))
             draw = ImageDraw.Draw(canvas)
@@ -103,7 +105,9 @@ def build_sequential_progression_mp4(
     height, width = first_frame.shape[:2]
     card_frames = max(1, round(title_card_seconds * fps))
 
-    with imageio.get_writer(str(out), fps=fps, codec="libx264", quality=8) as writer:
+    with imageio.get_writer(
+        str(out), fps=fps, codec="libx264", pixelformat="yuv420p", quality=7
+    ) as writer:
         for title, subtitle, frames in labeled_clips:
             card = _make_title_card(width, height, title, subtitle)
             for _ in range(card_frames):

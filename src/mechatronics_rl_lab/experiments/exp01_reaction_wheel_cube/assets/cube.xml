@@ -29,7 +29,7 @@
 
     <!-- Ground plane with realistic rubber-on-lab-floor contact friction -->
     <geom name="floor" type="plane" size="10 10 0.05" material="floor_mat"
-          friction="0.85 0.005 0.001" condim="3" solref="0.01 1" solimp="0.9 0.95 0.001"/>
+          friction="0.95 0.005 0.001" condim="3" solref="0.01 1" solimp="0.9 0.95 0.001"/>
 
     <!-- Overview camera -->
     <camera name="overview" pos="0.75 -0.85 0.55" xyaxes="0.75 0.66 0 -0.25 0.28 0.92"/>
@@ -37,14 +37,15 @@
     <!-- Visual target waypoint beacon (updated dynamically during rendering) -->
     <site name="target_beacon" pos="0.0 0.0 0.005" size="0.055 0.004" type="cylinder" material="target_mat"/>
 
-    <!-- 15 cm Reaction-Wheel Cube Chassis (total mass ~1.20 kg with 3 flywheels) -->
+    <!-- 15 cm ETH Cubli-class Reaction-Wheel Cube (total mass 1.02 kg, counterbalanced CoM at origin) -->
     <body name="cube_body" pos="0 0 0.075">
       <freejoint name="cube_freejoint"/>
       <camera name="track_cube" mode="trackcom" pos="0.48 -0.52 0.30" xyaxes="0.74 0.67 0 -0.22 0.24 0.94"/>
+      <inertial pos="-0.02285714 -0.02285714 -0.02285714" mass="0.42" diaginertia="0.0016 0.0016 0.0016"/>
 
       <!-- Primary collision box (half-size = 0.075m => 15cm cube) -->
-      <geom name="cube_collision" type="box" size="0.075 0.075 0.075" mass="0.66"
-            material="frame_mat" friction="0.85 0.005 0.001" condim="3"/>
+      <geom name="cube_collision" type="box" size="0.075 0.075 0.075"
+            material="frame_mat" friction="0.95 0.005 0.001" condim="3"/>
 
       <!-- 8 visual corner caps (non-colliding) to highlight corner contact points -->
       <geom name="c_ppp" type="sphere" pos=" 0.071  0.071  0.071" size="0.011" contype="0" conaffinity="0" mass="0" material="corner_mat"/>
@@ -59,30 +60,30 @@
       <!-- Onboard MPU6050-class IMU site -->
       <site name="imu_site" pos="0 0 0" size="0.008" rgba="1 1 1 0.8"/>
 
-      <!-- Orthogonal Reaction Wheel X (spins about local +X) -->
+      <!-- Orthogonal Reaction Wheel X (spins about local +X, rim-weighted stainless steel) -->
       <body name="wheel_x_body" pos="0.048 0 0">
-        <joint name="wheel_x_joint" type="hinge" axis="1 0 0" damping="0.0001" armature="0.00005"/>
-        <inertial pos="0 0 0" mass="0.18" diaginertia="0.00038 0.00020 0.00020"/>
+        <joint name="wheel_x_joint" type="hinge" axis="1 0 0" damping="0.00008" armature="0.00002"/>
+        <inertial pos="0 0 0" mass="0.20" diaginertia="0.00058 0.00030 0.00030"/>
         <geom name="wheel_x_rim" type="cylinder" size="0.052 0.008" quat="0.7071068 0 0.7071068 0"
               contype="0" conaffinity="0" mass="0" material="wheel_x_mat"/>
         <geom name="wheel_x_spoke" type="box" size="0.009 0.046 0.005"
               contype="0" conaffinity="0" mass="0" material="spoke_mat"/>
       </body>
 
-      <!-- Orthogonal Reaction Wheel Y (spins about local +Y) -->
+      <!-- Orthogonal Reaction Wheel Y (spins about local +Y, rim-weighted stainless steel) -->
       <body name="wheel_y_body" pos="0 0.048 0">
-        <joint name="wheel_y_joint" type="hinge" axis="0 1 0" damping="0.0001" armature="0.00005"/>
-        <inertial pos="0 0 0" mass="0.18" diaginertia="0.00020 0.00038 0.00020"/>
+        <joint name="wheel_y_joint" type="hinge" axis="0 1 0" damping="0.00008" armature="0.00002"/>
+        <inertial pos="0 0 0" mass="0.20" diaginertia="0.00030 0.00058 0.00030"/>
         <geom name="wheel_y_rim" type="cylinder" size="0.052 0.008" quat="0.7071068 0.7071068 0 0"
               contype="0" conaffinity="0" mass="0" material="wheel_y_mat"/>
         <geom name="wheel_y_spoke" type="box" size="0.046 0.009 0.005"
               contype="0" conaffinity="0" mass="0" material="spoke_mat"/>
       </body>
 
-      <!-- Orthogonal Reaction Wheel Z (spins about local +Z) -->
+      <!-- Orthogonal Reaction Wheel Z (spins about local +Z, rim-weighted stainless steel) -->
       <body name="wheel_z_body" pos="0 0 0.048">
-        <joint name="wheel_z_joint" type="hinge" axis="0 0 1" damping="0.0001" armature="0.00005"/>
-        <inertial pos="0 0 0" mass="0.18" diaginertia="0.00020 0.00020 0.00038"/>
+        <joint name="wheel_z_joint" type="hinge" axis="0 0 1" damping="0.00008" armature="0.00002"/>
+        <inertial pos="0 0 0" mass="0.20" diaginertia="0.00030 0.00030 0.00058"/>
         <geom name="wheel_z_rim" type="cylinder" size="0.052 0.008"
               contype="0" conaffinity="0" mass="0" material="wheel_z_mat"/>
         <geom name="wheel_z_spoke" type="box" size="0.046 0.005 0.009"
@@ -91,11 +92,11 @@
     </body>
   </worldbody>
 
-  <!-- Direct-torque motors; realistic back-EMF, saturation, and braking are applied in Python/JAX -->
+  <!-- Direct-torque motors; realistic back-EMF, saturation, and mechanical servo braking are applied in Python/JAX -->
   <actuator>
-    <motor name="motor_x" joint="wheel_x_joint" gear="1" ctrllimited="true" ctrlrange="-3.5 3.5"/>
-    <motor name="motor_y" joint="wheel_y_joint" gear="1" ctrllimited="true" ctrlrange="-3.5 3.5"/>
-    <motor name="motor_z" joint="wheel_z_joint" gear="1" ctrllimited="true" ctrlrange="-3.5 3.5"/>
+    <motor name="motor_x" joint="wheel_x_joint" gear="1" ctrllimited="true" ctrlrange="-8.0 8.0"/>
+    <motor name="motor_y" joint="wheel_y_joint" gear="1" ctrllimited="true" ctrlrange="-8.0 8.0"/>
+    <motor name="motor_z" joint="wheel_z_joint" gear="1" ctrllimited="true" ctrlrange="-8.0 8.0"/>
   </actuator>
 
   <sensor>
