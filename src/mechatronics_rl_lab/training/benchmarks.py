@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import platform
 import time
 from dataclasses import asdict, dataclass, field
@@ -120,9 +121,14 @@ class BenchmarkTracker:
         instant_sps = delta_steps / delta_t if delta_steps > 0 else 0.0
         avg_sps = timestep / elapsed
 
-        clean_metrics = {
-            k: float(v) for k, v in (metrics or {}).items() if isinstance(v, (int, float))
-        }
+        clean_metrics: dict[str, float] = {}
+        for k, v in (metrics or {}).items():
+            try:
+                val = float(v)
+                if math.isfinite(val):
+                    clean_metrics[str(k)] = val
+            except (TypeError, ValueError):
+                continue
         snap = EvalSnapshot(
             timestep=int(timestep),
             wall_time_s=elapsed,

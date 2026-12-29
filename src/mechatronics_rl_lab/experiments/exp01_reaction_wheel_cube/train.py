@@ -22,6 +22,7 @@ from mechatronics_rl_lab.training.ppo_trainer import (
     load_policy_checkpoint,
     train_ppo,
 )
+from mechatronics_rl_lab.visualization.plots import plot_learning_curves
 from mechatronics_rl_lab.visualization.progression import (
     build_sequential_progression_mp4,
     build_side_by_side_mp4,
@@ -147,6 +148,9 @@ def main() -> None:
         experiment_name=str(exp_meta.get("name", "exp01_reaction_wheel_cube")),
     )
     print("\n" + report.to_markdown())
+
+    plot_path = plot_learning_curves(out_dir / "benchmarks.json", out_dir / "learning_curves.png")
+    print(f"Saved learning curves dashboard: {plot_path}")
 
     if args.render:
         side_mp4, seq_mp4 = render_experiment_progression(

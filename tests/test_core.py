@@ -12,6 +12,7 @@ from mechatronics_rl_lab.core.domain_rand import PokeConfig, compute_poke_force_
 from mechatronics_rl_lab.core.sensors import IMUSensorConfig, add_imu_noise_np
 from mechatronics_rl_lab.training.benchmarks import BenchmarkTracker
 from mechatronics_rl_lab.visualization.overlays import TelemetryFrame, draw_telemetry_hud
+from mechatronics_rl_lab.visualization.plots import plot_learning_curves
 
 
 def test_actuator_back_emf_and_braking() -> None:
@@ -105,6 +106,10 @@ def test_benchmark_tracker_and_save(tmp_path: Path) -> None:
     assert json_path.exists()
     assert md_path.exists()
     assert "test_exp" in md_path.read_text(encoding="utf-8")
+
+    plot_path = plot_learning_curves(json_path, tmp_path / "learning_curves.png")
+    assert plot_path.exists()
+    assert plot_path.stat().st_size > 1000
 
 
 def test_telemetry_hud_overlay() -> None:
