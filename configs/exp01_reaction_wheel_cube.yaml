@@ -1,0 +1,75 @@
+# Experiment 01: Jumping & Moving 3D Reaction-Wheel Cube
+# Hardware parameters inspired by ETH Zurich Cubli & HooligansNext/Balancing-Cube
+# (Nidec 24H brushless motors + 3 orthogonal weighted reaction wheels + MPU6050 IMU)
+
+experiment:
+  name: exp01_reaction_wheel_cube
+  seed: 42
+  output_dir: runs/exp01_reaction_wheel_cube
+
+physics:
+  sim_dt: 0.002          # 500 Hz MuJoCo physics step
+  ctrl_dt: 0.01          # 100 Hz policy control rate (5 substeps)
+  episode_length: 1000   # 10.0 seconds per episode
+
+hardware:
+  # Cube chassis: 15 cm side length, ~1.2 kg total mass with 3 flywheels
+  cube_side_m: 0.15
+  # Brushless motor + reaction wheel limits
+  max_motor_torque_nm: 0.85       # Peak continuous/burst drive torque
+  max_brake_torque_nm: 2.80       # Mechanical/regenerative braking torque for jump-up impulse
+  max_wheel_rpm: 6000.0           # ~628.3 rad/s saturation limit
+  motor_viscous_damping: 0.0004   # N*m*s/rad
+  torque_time_constant_s: 0.008   # First-order electrical/ESC lag
+  # Realistic IMU (MPU6050-class) observation model
+  imu_accel_noise_std: 0.08       # m/s^2
+  imu_gyro_noise_std: 0.02        # rad/s
+  imu_gyro_bias_std: 0.01         # rad/s per-episode bias drift
+  wheel_enc_noise_std: 0.5        # rad/s encoder noise
+
+curriculum:
+  # Multi-phase progression:
+  # Phase 0: corner_balance (spawn near corner equilibrium + pokes)
+  # Phase 1: jump_up (spawn flat on face, learn spin-up + brake jump to corner)
+  # Phase 2: locomotion (jump-up, balance, and hop/roll toward 2D target waypoints)
+  initial_phase: 0
+  phase_thresholds:
+    - 0.0        # Phase 0 start
+    - 15000000   # Advance to Phase 1 at 15M steps
+    - 45000000   # Advance to Phase 2 at 45M steps
+  target_radius_m: 1.5
+
+domain_randomization:
+  enabled: true
+  friction_range: [0.45, 1.15]
+  mass_scale_range: [0.90, 1.10]
+  com_offset_m: 0.004
+  motor_strength_range: [0.85, 1.15]
+  poke_enabled: true
+  poke_interval_steps: 180        # External disturbance every ~1.8s
+  poke_duration_steps: 6          # 60ms impulse duration
+  poke_force_range_n: [1.5, 5.5]  # Lateral disturbance force magnitude
+
+training:
+  num_envs: 2048                  # Massively parallel GPU envs (scale to 4096 on L4/A100)
+  total_timesteps: 80000000
+  num_evals: 20
+  unroll_length: 20
+  batch_size: 1024
+  num_minibatches: 32
+  num_updates_per_batch: 4
+  learning_rate: 3.0e-4
+  discounting: 0.99
+  entropy_cost: 0.005
+  clipping_epsilon: 0.2
+  policy_hidden_layers: [256, 256, 128]
+  value_hidden_layers: [256, 256, 128]
+  checkpoint_milestones: [0, 5000000, 25000000, 80000000]
+
+visualization:
+  fps: 50
+  width: 960
+  height: 720
+  camera: track_cube
+  show_hud: true
+  show_force_arrows: true
