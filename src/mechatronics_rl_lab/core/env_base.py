@@ -19,7 +19,13 @@ class EnvStepResult:
     info: dict[str, Any]
 
 
-class MJXEnvBase:
+try:
+    from brax.envs.base import Env as _BraxEnvBase
+except ImportError:
+    _BraxEnvBase = object  # type: ignore[assignment,misc]
+
+
+class MJXEnvBase(_BraxEnvBase):  # type: ignore[valid-type,misc]
     """Base class for MuJoCo MJX environments compatible with Brax PPO training.
 
     Subclasses load an MJCF model, put it onto the accelerator via `mujoco.mjx.put_model`,
