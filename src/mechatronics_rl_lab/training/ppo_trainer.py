@@ -59,6 +59,18 @@ def load_policy_checkpoint(path: str | Path) -> tuple[Any, dict[str, Any]]:
     return payload["params"], payload.get("metadata", {})
 
 
+def _ensure_jax_flax_compat() -> None:
+    """Bridge JAX >=0.11 `jax.core` deprecations for older Flax/Brax releases."""
+    import jax
+
+    if hasattr(jax, "extend") and hasattr(jax.extend, "core"):
+        ext_core = jax.extend.core
+        if hasattr(ext_core, "get_opaque_trace_state") and not hasattr(
+            jax.core, "get_opaque_trace_state"
+        ):
+            jax.core.get_opaque_trace_state = ext_core.get_opaque_trace_state  # type: ignore[attr-defined]
+
+
 def build_inference_fn(
     obs_size: int,
     action_size: int,
@@ -68,6 +80,7 @@ def build_inference_fn(
     deterministic: bool = True,
 ) -> Callable[[Any, Any], tuple[Any, dict[str, Any]]]:
     """Reconstruct a Brax PPO inference function from saved parameters."""
+    _ensure_jax_flax_compat()
     from brax.training.agents.ppo import networks as ppo_networks
 
     network_factory = functools.partial(
@@ -101,6 +114,7 @@ def train_ppo(
     Returns:
         (make_inference_fn, trained_params, benchmark_report)
     """
+    _ensure_jax_flax_compat()
     from brax.training.agents.ppo import networks as ppo_networks
     from brax.training.agents.ppo import train as brax_ppo
 
