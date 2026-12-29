@@ -217,6 +217,7 @@ def train_ppo(
         num_envs=ppo_cfg.num_envs,
         batch_size=ppo_cfg.batch_size,
         clipping_epsilon=ppo_cfg.clipping_epsilon,
+        max_grad_norm=0.5,
         seed=ppo_cfg.seed,
         network_factory=network_factory,
         progress_fn=_progress_fn,
