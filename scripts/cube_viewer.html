@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reaction-Wheel Cube — Interactive 3D Cutaway</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 50% 35%, #162033 0%, #090d16 100%);
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+    }
+    #canvas-container { width: 100%; height: 100%; }
+    .hud {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      width: 290px;
+      background: rgba(15, 23, 42, 0.82);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      user-select: none;
+    }
+    .hud h1 {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: #f8fafc;
+      margin-bottom: 4px;
+    }
+    .hud .sub {
+      font-size: 11.5px;
+      color: #94a3b8;
+      margin-bottom: 14px;
+      line-height: 1.4;
+    }
+    .control {
+      margin-bottom: 12px;
+    }
+    .control label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-bottom: 5px;
+    }
+    .control input[type="range"] {
+      width: 100%;
+      accent-color: #38bdf8;
+      cursor: pointer;
+    }
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    button {
+      flex: 1;
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 7px;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(30, 41, 59, 0.85);
+      color: #e2e8f0;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover { background: rgba(51, 65, 85, 0.95); }
+    button.active {
+      background: #0284c7;
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+    .legend {
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+      padding-top: 10px;
+      font-size: 11.5px;
+      display: grid;
+      gap: 6px;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #cbd5e1;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .hint {
+      position: fixed;
+      bottom: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 12px;
+      color: #94a3b8;
+      background: rgba(15, 23, 42, 0.7);
+      padding: 6px 14px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      pointer-events: none;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <div class="hud">
+    <h1>Reaction-Wheel Cube (15 cm)</h1>
+    <div class="sub">Exact <code>cube.xml</code> geometry: 3 orthogonal rim-weighted flywheels (Ø10.4 cm, 180 g each) offset 4.8 cm along +X, +Y, +Z.</div>
+
+    <div class="btn-row">
+      <button id="btn-flat" class="active">Flat on Face</button>
+      <button id="btn-corner">Corner Balance</button>
+    </div>
+
+    <div class="control">
+      <label><span>Shell Opacity</span><span id="val-opacity">20%</span></label>
+      <input id="slider-opacity" type="range" min="0" max="75" value="20" />
+    </div>
+
+    <div class="control">
+      <label><span>Wheel Spin Speed</span><span id="val-spin">1.0x</span></label>
+      <input id="slider-spin" type="range" min="0" max="40" value="10" />
+    </div>
+
+    <div class="control">
+      <label><span>Exploded View</span><span id="val-explode">0%</span></label>
+      <input id="slider-explode" type="range" min="0" max="100" value="0" />
+    </div>
+
+    <div class="legend">
+      <div class="legend-item"><span class="dot" style="background:#ef4444"></span>Wheel X — (+4.8 cm, 0, 0), spins about X</div>
+      <div class="legend-item"><span class="dot" style="background:#22c55e"></span>Wheel Y — (0, +4.8 cm, 0), spins about Y</div>
+      <div class="legend-item"><span class="dot" style="background:#38bdf8"></span>Wheel Z — (0, 0, +4.8 cm), spins about Z</div>
+      <div class="legend-item"><span class="dot" style="background:#f8fafc"></span>Center IMU — (0, 0, 0) MPU6050 site</div>
+      <div class="legend-item"><span class="dot" style="background:#f59e0b"></span>8 Corner Caps — contact pivots</div>
+    </div>
+  </div>
+
+  <div class="hint">Drag to orbit · Scroll to zoom · Right-drag to pan</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.01, 20);
+    camera.position.set(0.32, 0.26, 0.34);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.target.set(0, 0.09, 0);
+
+    // Lighting
+    scene.add(new THREE.AmbientLight(0x94a3b8, 0.9));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
+    keyLight.position.set(0.8, 1.4, 1.0);
+    scene.add(keyLight);
+    const fillLight = new THREE.DirectionalLight(0x38bdf8, 0.9);
+    fillLight.position.set(-1.0, 0.6, -0.8);
+    scene.add(fillLight);
+
+    // Lab floor grid
+    const grid = new THREE.GridHelper(1.2, 24, 0x334155, 0x1e293b);
+    scene.add(grid);
+
+    // Root cube group (Three.js Y-up; we map MuJoCo Z-up inside via a child group)
+    const cubePivot = new THREE.Group();
+    scene.add(cubePivot);
+
+    // MuJoCo frame: X right, Y into screen, Z up -> rotate -90 deg around X so MuJoCo Z = Three.js Y
+    const mujocoRoot = new THREE.Group();
+    mujocoRoot.rotation.x = -Math.PI / 2;
+    cubePivot.add(mujocoRoot);
+
+    // 1. Translucent 15cm cube shell
+    const shellGeo = new THREE.BoxGeometry(0.15, 0.15, 0.15);
+    const shellMat = new THREE.MeshPhysicalMaterial({
+      color: 0x334155,
+      transparent: true,
+      opacity: 0.20,
+      roughness: 0.15,
+      metalness: 0.1,
+      transmission: 0.25,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const shellMesh = new THREE.Mesh(shellGeo, shellMat);
+    mujocoRoot.add(shellMesh);
+
+    // Crisp outer edges
+    const edges = new THREE.LineSegments(
+      new THREE.EdgesGeometry(shellGeo),
+      new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.65 })
+    );
+    mujocoRoot.add(edges);
+
+    // 2. 8 amber corner caps at (+/-0.071, +/-0.071, +/-0.071), r = 0.011
+    const cornerGeo = new THREE.SphereGeometry(0.011, 20, 20);
+    const cornerMat = new THREE.MeshStandardMaterial({ color: 0xf29e1f, roughness: 0.35, metalness: 0.2 });
+    for (const sx of [-1, 1]) {
+      for (const sy of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          const cap = new THREE.Mesh(cornerGeo, cornerMat);
+          cap.position.set(sx * 0.071, sy * 0.071, sz * 0.071);
+          mujocoRoot.add(cap);
+        }
+      }
+    }
+
+    // 3. Center IMU at (0, 0, 0)
+    const imuMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.018, 0.018, 0.008),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0x38bdf8, emissiveIntensity: 0.35 })
+    );
+    mujocoRoot.add(imuMesh);
+
+    // Helper to build a weighted reaction-wheel assembly (axis along local Z before orienting)
+    function createWheelAssembly(colorHex) {
+      const group = new THREE.Group();
+
+      // Main flywheel disk: r = 0.052m, thickness = 0.016m (cylinder axis is Three.js Y -> rotate X 90 deg to align with local Z)
+      const diskMat = new THREE.MeshStandardMaterial({
+        color: colorHex,
+        roughness: 0.28,
+        metalness: 0.55,
+      });
+
+      // Outer weighted rim (torus-like thick ring)
+      const outerDisk = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.016, 48), diskMat);
+      outerDisk.rotation.x = Math.PI / 2;
+      group.add(outerDisk);
+
+      // Dark recessed inner web to show rim-weighted look
+      const innerWeb = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.036, 0.036, 0.017, 36),
+        new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.45, metalness: 0.65 })
+      );
+      innerWeb.rotation.x = Math.PI / 2;
+      group.add(innerWeb);
+
+      // Brushless motor stator hub (back/center)
+      const hub = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.016, 0.016, 0.024, 24),
+        new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.3, metalness: 0.8 })
+      );
+      hub.rotation.x = Math.PI / 2;
+      group.add(hub);
+
+      // High-contrast white spoke bar (exact cube.xml visual cue)
+      const spoke = new THREE.Mesh(
+        new THREE.BoxGeometry(0.092, 0.010, 0.018),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.25, metalness: 0.3 })
+      );
+      group.add(spoke);
+
+      // Spin shaft indicator
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.0035, 0.0035, 0.042, 16),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 })
+      );
+      shaft.rotation.x = Math.PI / 2;
+      group.add(shaft);
+
+      return group;
+    }
+
+    // Wheel X: at (+0.048, 0, 0), spins around MuJoCo +X
+    const wheelXMount = new THREE.Group();
+    wheelXMount.position.set(0.048, 0, 0);
+    wheelXMount.rotation.y = Math.PI / 2; // local Z -> MuJoCo +X
+    const wheelX = createWheelAssembly(0xef4444);
+    wheelXMount.add(wheelX);
+    mujocoRoot.add(wheelXMount);
+
+    // Wheel Y: at (0, +0.048, 0), spins around MuJoCo +Y
+    const wheelYMount = new THREE.Group();
+    wheelYMount.position.set(0, 0.048, 0);
+    wheelYMount.rotation.x = -Math.PI / 2; // local Z -> MuJoCo +Y
+    const wheelY = createWheelAssembly(0x22c55e);
+    wheelYMount.add(wheelY);
+    mujocoRoot.add(wheelYMount);
+
+    // Wheel Z: at (0, 0, +0.048), spins around MuJoCo +Z
+    const wheelZMount = new THREE.Group();
+    wheelZMount.position.set(0, 0, 0.048);
+    const wheelZ = createWheelAssembly(0x38bdf8);
+    wheelZMount.add(wheelZ);
+    mujocoRoot.add(wheelZMount);
+
+    // Corner-balance quaternion (rotates MuJoCo body diagonal [1,1,1]/sqrt(3) onto +Z)
+    const flatQuat = new THREE.Quaternion();
+    const cornerAxis = new THREE.Vector3(-1 / Math.SQRT2, 1 / Math.SQRT2, 0); // cross([1,1,1]/sqrt(3), [0,0,1]) normalized
+    const cornerAngle = Math.acos(1 / Math.sqrt(3));
+    const cornerQuat = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(-1 / Math.SQRT2, 0, -1 / Math.SQRT2), // mapped into Three.js Y-up
+      cornerAngle
+    );
+    // Exact calculation in Three.js Y-up:
+    // After mujocoRoot.rotation.x = -PI/2, MuJoCo (1,1,1) is Three.js (1, 1, -1)
+    const diagThree = new THREE.Vector3(1, 1, -1).normalize();
+    const upThree = new THREE.Vector3(0, 1, 0);
+    const exactCornerQuat = new THREE.Quaternion().setFromUnitVectors(diagThree, upThree);
+
+    let targetMode = 'flat';
+    const flatHeight = 0.075;
+    const cornerHeight = 0.075 * Math.sqrt(3); // ~0.1299 m
+
+    cubePivot.position.y = flatHeight;
+
+    // UI controls
+    const btnFlat = document.getElementById('btn-flat');
+    const btnCorner = document.getElementById('btn-corner');
+    const sliderOpacity = document.getElementById('slider-opacity');
+    const sliderSpin = document.getElementById('slider-spin');
+    const sliderExplode = document.getElementById('slider-explode');
+
+    btnFlat.onclick = () => {
+      targetMode = 'flat';
+      btnFlat.classList.add('active');
+      btnCorner.classList.remove('active');
+    };
+    btnCorner.onclick = () => {
+      targetMode = 'corner';
+      btnCorner.classList.add('active');
+      btnFlat.classList.remove('active');
+    };
+
+    sliderOpacity.oninput = () => {
+      const pct = Number(sliderOpacity.value);
+      document.getElementById('val-opacity').textContent = `${pct}%`;
+      shellMat.opacity = pct / 100;
+      shellMat.visible = pct > 0;
+    };
+
+    let spinMult = 1.0;
+    sliderSpin.oninput = () => {
+      spinMult = Number(sliderSpin.value) / 10;
+      document.getElementById('val-spin').textContent = `${spinMult.toFixed(1)}x`;
+    };
+
+    sliderExplode.oninput = () => {
+      const frac = Number(sliderExplode.value) / 100;
+      document.getElementById('val-explode').textContent = `${Math.round(frac * 100)}%`;
+      const offset = 0.048 + frac * 0.075;
+      wheelXMount.position.set(offset, 0, 0);
+      wheelYMount.position.set(0, offset, 0);
+      wheelZMount.position.set(0, 0, offset);
+    };
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      // Smoothly interpolate between flat and corner-balance poses
+      const targetQ = targetMode === 'corner' ? exactCornerQuat : flatQuat;
+      const targetY = targetMode === 'corner' ? cornerHeight : flatHeight;
+      cubePivot.quaternion.slerp(targetQ, 0.08);
+      cubePivot.position.y += (targetY - cubePivot.position.y) * 0.08;
+
+      // Spin flywheels at distinct speeds so you can watch all 3 axes
+      wheelX.rotation.z += dt * 4.5 * spinMult;
+      wheelY.rotation.z -= dt * 3.6 * spinMult;
+      wheelZ.rotation.z += dt * 2.8 * spinMult;
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>

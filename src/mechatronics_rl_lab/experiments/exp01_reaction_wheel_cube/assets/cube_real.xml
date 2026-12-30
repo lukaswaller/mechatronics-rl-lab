@@ -1,0 +1,71 @@
+<mujoco model="reaction_wheel_cube_real">
+  <!-- 15 cm cube, 1.55 kg, sized around parts that exist and fit:
+       frame 0.30 kg | battery + electronics 0.30 kg | 3 x Maxon EC 45 flat class motors, 0.11 kg each
+       3 x steel ring wheels, 0.205 kg, 104 mm outside, 84 mm inside, 8 mm thick, 60 mm from centre
+       (wheel edges clear each other by 4 mm and the walls by 8 mm). Centre of mass is 3 mm off centre. -->
+  <compiler angle="radian" autolimits="true"/>
+  <!-- RK4: implicitfast goes unstable with fast wheels -->
+  <option timestep="0.005" gravity="0 0 -9.81" integrator="RK4" solver="Newton" iterations="8" ls_iterations="8"/>
+  <visual>
+    <headlight diffuse="0.65 0.65 0.68" ambient="0.4 0.4 0.42" specular="0.15 0.15 0.15"/>
+    <global offwidth="1280" offheight="960"/>
+  </visual>
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.86 0.89 0.93" rgb2="0.62 0.68 0.76" width="256" height="256"/>
+    <texture name="grid_tex" type="2d" builtin="checker" rgb1="0.70 0.73 0.77" rgb2="0.76 0.79 0.83" width="512" height="512"/>
+    <material name="floor_mat" texture="grid_tex" texrepeat="10 10" texuniform="true" reflectance="0.05"/>
+    <material name="frame_mat" rgba="0.55 0.66 0.80 0.25"/>
+    <material name="corner_mat" rgba="0.15 0.17 0.20 1"/>
+    <material name="motor_mat" rgba="0.25 0.27 0.30 1"/>
+    <material name="battery_mat" rgba="0.20 0.32 0.62 1"/>
+    <material name="wheel_x_mat" rgba="0.90 0.27 0.27 1"/>
+    <material name="wheel_y_mat" rgba="0.13 0.66 0.34 1"/>
+    <material name="wheel_z_mat" rgba="0.15 0.55 0.85 1"/>
+    <material name="spoke_mat" rgba="0.95 0.96 0.98 1"/>
+  </asset>
+  <worldbody>
+    <light pos="1.0 -1.0 2.0" dir="-0.4 0.4 -0.9" diffuse="0.6 0.6 0.6" castshadow="true"/>
+    <geom name="floor" type="plane" size="6 6 0.05" material="floor_mat" friction="0.8 0.005 0.0001" condim="3" solref="0.01 1"/>
+    <body name="cube_body" pos="0 0 0.075">
+      <freejoint name="cube_freejoint"/>
+      <camera name="track_cube" mode="trackcom" pos="0.42 -0.46 0.24" xyaxes="0.74 0.67 0 -0.22 0.24 0.94"/>
+      <inertial pos="-0.01037634 -0.01037634 -0.01037634" mass="0.93" fullinertia="0.00348424 0.00348424 0.00348424 -0.00050737 -0.00050737 -0.00050737"/>
+      <geom name="cube_collision" type="box" size="0.075 0.075 0.075" material="frame_mat" friction="0.8 0.005 0.0001" condim="3" solref="0.01 1"/>
+      <geom type="box" size="0.022 0.022 0.022" pos="-0.045 -0.045 -0.045" contype="0" conaffinity="0" mass="0" material="battery_mat"/>
+      <geom type="sphere" pos="0.071 0.071 0.071" size="0.007" contype="0" conaffinity="0" mass="0" material="corner_mat"/>
+      <geom type="sphere" pos="0.071 0.071 -0.071" size="0.007" contype="0" conaffinity="0" mass="0" material="corner_mat"/>
+      <geom type="sphere" pos="0.071 -0.071 0.071" size="0.007" contype="0" conaffinity="0" mass="0" material="corner_mat"/>
+      <geom type="sphere" pos="0.071 -0.071 -0.071" size="0.007" contype="0" conaffinity="0" mass="0" material="corner_mat"/>
+      <geom type="sphere" pos="-0.071 0.071 0.071" size="0.007" contype="0" conaffinity="0" mass="0" material="corner_mat"/>
+      <geom type="sphere" pos="-0.071 0.071 -0.071" size="0.007" contype="0" conaffinity="0" mass="0" material="corner_mat"/>
+      <geom type="sphere" pos="-0.071 -0.071 0.071" size="0.007" contype="0" conaffinity="0" mass="0" material="corner_mat"/>
+      <geom type="sphere" pos="-0.071 -0.071 -0.071" size="0.007" contype="0" conaffinity="0" mass="0" material="corner_mat"/>
+      <geom type="cylinder" size="0.0215 0.0135" pos="0.035 0 0" quat="0.7071068 0 0.7071068 0" contype="0" conaffinity="0" mass="0" material="motor_mat"/>
+      <geom type="cylinder" size="0.0215 0.0135" pos="0 0.035 0" quat="0.7071068 0.7071068 0 0" contype="0" conaffinity="0" mass="0" material="motor_mat"/>
+      <geom type="cylinder" size="0.0215 0.0135" pos="0 0 0.035" quat="1 0 0 0" contype="0" conaffinity="0" mass="0" material="motor_mat"/>
+      <body name="wheel_x_body" pos="0.060 0 0">
+        <joint name="wheel_x_joint" type="hinge" axis="1 0 0" damping="0.00003"/>
+        <inertial pos="0 0 0" mass="0.205" diaginertia="0.000425 0.000214 0.000214"/>
+        <geom type="cylinder" size="0.052 0.004" quat="0.7071068 0 0.7071068 0" contype="0" conaffinity="0" mass="0" material="wheel_x_mat"/>
+        <geom type="box" size="0.0045 0.042 0.004" contype="0" conaffinity="0" mass="0" material="spoke_mat"/>
+      </body>
+      <body name="wheel_y_body" pos="0 0.060 0">
+        <joint name="wheel_y_joint" type="hinge" axis="0 1 0" damping="0.00003"/>
+        <inertial pos="0 0 0" mass="0.205" diaginertia="0.000214 0.000425 0.000214"/>
+        <geom type="cylinder" size="0.052 0.004" quat="0.7071068 0.7071068 0 0" contype="0" conaffinity="0" mass="0" material="wheel_y_mat"/>
+        <geom type="box" size="0.042 0.0045 0.004" contype="0" conaffinity="0" mass="0" material="spoke_mat"/>
+      </body>
+      <body name="wheel_z_body" pos="0 0 0.060">
+        <joint name="wheel_z_joint" type="hinge" axis="0 0 1" damping="0.00003"/>
+        <inertial pos="0 0 0" mass="0.205" diaginertia="0.000214 0.000214 0.000425"/>
+        <geom type="cylinder" size="0.052 0.004" quat="1 0 0 0" contype="0" conaffinity="0" mass="0" material="wheel_z_mat"/>
+        <geom type="box" size="0.042 0.004 0.0045" contype="0" conaffinity="0" mass="0" material="spoke_mat"/>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <motor name="motor_x" joint="wheel_x_joint" gear="1"/>
+    <motor name="motor_y" joint="wheel_y_joint" gear="1"/>
+    <motor name="motor_z" joint="wheel_z_joint" gear="1"/>
+  </actuator>
+</mujoco>
