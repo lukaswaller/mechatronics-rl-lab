@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Cube learning replay</title>
+<style>
+body{margin:0;background:#11151b;color:#e8ecf1;font:15px/1.45 system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:20px 16px 40px}h1{font-size:22px;margin:0 0 14px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 14px}
+button,select{background:#222a35;color:inherit;border:1px solid #3a4553;border-radius:6px;padding:7px 13px;font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,.t:focus-visible{outline:2px solid #6ea8fe;outline-offset:2px}
+input{flex:1;min-width:140px;accent-color:#6ea8fe}#clock{font-variant-numeric:tabular-nums;width:62px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+.t{background:#181e27;border:1px solid #2a333f;border-radius:8px;overflow:hidden;cursor:pointer;text-align:left;padding:0}
+.t.big{grid-column:1/-1}.t canvas{width:100%;display:block}.c{padding:9px 12px 11px}.c b{display:block}
+.c span{color:#a9b4c0;display:block;min-height:42px}.c i{font-style:normal;font-variant-numeric:tabular-nums;color:#a9b4c0}.up{color:#6fd49a!important}
+</style><main><h1>How the cube learned to stand up</h1>
+<div class="bar"><button id="play">Pause</button><button id="again">Restart</button>
+<input id="seek" type="range" min="0" value="0" aria-label="Time"><span id="clock"></span>
+<select id="speed" aria-label="Speed"><option value=".25">¼ speed<option value=".5">½ speed<option value="1" selected>Normal speed</select></div>
+<div id="grid"></div></main><script>
+const D=/*DATA*/null,H=D.half,N=Math.max(...D.stages.map(s=>s.frames.length)),$=i=>document.getElementById(i);
+let t=0,on=true,last=0;$('seek').max=N-1;
+const rot=(q,v)=>{const[w,x,y,z]=q,[a,b,c]=v,p=2*(y*c-z*b),r=2*(z*a-x*c),s=2*(x*b-y*a);return[a+w*p+y*s-z*r,b+w*r+z*p-x*s,c+w*s+x*r-y*p]};
+const C=[Math.cos(.7),Math.sin(.7),Math.cos(.38),Math.sin(.38)];
+const view=v=>{const x=v[0]*C[0]+v[1]*C[1],d=-v[0]*C[1]+v[1]*C[0],z=v[2]-.09;return[x,z*C[2]+d*C[3],d*C[2]-z*C[3]]};
+const F=[[0,1],[1,2],[2,0]].flatMap(([a,b])=>[-1,1].map(s=>{const c=3-a-b;return[[-1,-1],[1,-1],[1,1],[-1,1]].map(p=>{const v=[0,0,0];v[a]=p[0]*H;v[b]=p[1]*H;v[c]=s*H;return v})}));
+const col=['#ef6464','#4cc27a','#4db4e6'];
+function draw(cv,f){const g=cv.getContext('2d'),W=cv.width,h=cv.height,S=Math.min(W,h*1.3)*2.55;g.clearRect(0,0,W,h);
+ const q=f.slice(3,7),P=v=>{const e=view(v);return[W/2+e[0]*S,h*.5-e[1]*S,e[2]]},w=v=>{const r=rot(q,v);return[r[0],r[1],r[2]+f[2]]};
+ const path=(a)=>{g.beginPath();a.forEach((p,i)=>i?g.lineTo(p[0],p[1]):g.moveTo(p[0],p[1]));g.closePath()};
+ g.strokeStyle='#2b3543';g.lineWidth=1;const ox=((f[0]%.1)+.1)%.1,oy=((f[1]%.1)+.1)%.1;
+ for(let i=-4;i<=4;i++){for(const k of[[[i*.1-ox,-.4,0],[i*.1-ox,.4,0]],[[-.4,i*.1-oy,0],[.4,i*.1-oy,0]]]){const a=P(k[0]),b=P(k[1]);g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke()}}
+ g.fillStyle='#0008';for(const s of F){path(s.map(v=>{const r=w(v);return P([r[0],r[1],0])}));g.fill()}
+ const items=F.map(s=>{const p=s.map(v=>P(w(v)));return{d:p.reduce((a,b)=>a+b[2],0)/4,f(){path(p);g.fillStyle='#9fb4cc22';g.fill();g.strokeStyle='#c3d0de';g.lineWidth=W/260;g.stroke()}}});
+ for(let k=0;k<3;k++){const a=(k+1)%3,b=(k+2)%3,c=[0,0,0];c[k]=.048;const ring=[];for(let i=0;i<28;i++){const v=[...c],u=i/28*6.2832;v[a]=.052*Math.cos(u);v[b]=.052*Math.sin(u);ring.push(P(w(v)))}
+  const arm=[0,Math.PI].map(o=>{const v=[...c],u=f[7+k]+o;v[a]=.048*Math.cos(u);v[b]=.048*Math.sin(u);return P(w(v))});
+  items.push({d:P(w(c))[2],f(){path(ring);g.fillStyle=col[k]+'66';g.fill();g.strokeStyle=col[k];g.lineWidth=W/200;g.stroke();g.beginPath();g.moveTo(arm[0][0],arm[0][1]);g.lineTo(arm[1][0],arm[1][1]);g.strokeStyle='#fff';g.stroke()}})}
+ items.sort((a,b)=>b.d-a.d).forEach(i=>i.f())}
+const T=D.stages.map(s=>{const e=document.createElement('button');e.className='t';e.innerHTML='<canvas width="420" height="300"></canvas><div class="c"><b></b><span></span><i></i></div>';
+ e.querySelector('b').textContent=s.label;e.querySelector('span').textContent=s.learned;$('grid').append(e);const cv=e.querySelector('canvas');
+ e.onclick=()=>{const b=!e.classList.contains('big');T.forEach(x=>{x.e.classList.remove('big');x.cv.width=420;x.cv.height=300});if(b){e.classList.add('big');cv.width=1150;cv.height=560;e.scrollIntoView({block:'nearest'})}paint()};
+ return{e,cv,s,i:e.querySelector('i')}});
+function paint(){for(const x of T){const f=x.s.frames[Math.min(t|0,x.s.frames.length-1)];draw(x.cv,f);const up=f[13]<8;x.i.textContent=(up?'Standing, ':'')+f[13].toFixed(0)+'° off, '+Math.max(...f.slice(10,13).map(Math.abs))+' RPM';x.i.className=up?'up':''}$('seek').value=t|0;$('clock').textContent=(t/D.fps).toFixed(1)+' s'}
+function loop(n){const dt=Math.min(.1,(n-last)/1e3);last=n;if(on){t+=dt*D.fps*+$('speed').value;if(t>=N-1){t=N-1;on=false;$('play').textContent='Play'}paint()}requestAnimationFrame(loop)}
+$('play').onclick=()=>{on=!on;if(on&&t>=N-1)t=0;$('play').textContent=on?'Pause':'Play'};$('again').onclick=()=>{t=0;on=true;$('play').textContent='Pause'};$('seek').oninput=e=>{t=+e.target.value;paint()};
+paint();requestAnimationFrame(loop)</script></html>
