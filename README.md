@@ -50,6 +50,61 @@ Visual deliverables and compute metrics are first-class modules in the framework
 
 ---
 
+## Realistic Cube: Flat, Edge, Corner
+
+**Use this version.** It is sized around parts that exist and fit, and stands up the way ETH Zurich's Cubli does: brake one wheel to tip onto an edge, balance, then brake two wheels to tip onto a corner. It pivots on the floor and never jumps clear of it.
+
+| Limit | Value |
+| :--- | :--- |
+| Cube | 15 cm, 1.55 kg, centre of mass 3 mm off centre |
+| Motors (3) | 0.20 N·m short-time, Maxon EC 45 flat class. Tipping the cube directly would take 1.1 N·m |
+| Wheels (3) | 205 g steel rings, 104 mm, mounted so they clear each other |
+| Wheel speed | limited to 4,500 RPM |
+| Brake | 5 N·m impact-type |
+
+| File | Purpose |
+| :--- | :--- |
+| [`cube_real.xml`](src/mechatronics_rl_lab/experiments/exp01_reaction_wheel_cube/assets/cube_real.xml) | The cube |
+| [`scripts/cube_real_guide.py`](scripts/cube_real_guide.py) | Hand-written stand-up that proves the design works |
+| [`scripts/cube_real_clone.py`](scripts/cube_real_clone.py) | Step 1: a network learns to copy it |
+| [`scripts/cube_real.py`](scripts/cube_real.py), [`notebooks/cube_real_colab.ipynb`](notebooks/cube_real_colab.ipynb) | Step 2: practice on the GPU makes it more reliable |
+| [`scripts/cube_real_report.py`](scripts/cube_real_report.py) | Tests, videos and offline replay page |
+
+## LARC Quadcopter: Wind and a Dead Motor
+
+One learned controller that holds position in gusts and keeps flying when a motor stops. The full club plan, results and safety limits are in [`larc_quadcopter/PLAN.md`](larc_quadcopter/PLAN.md).
+
+---
+
+## Older Stand-Up Task: Straight to a Corner
+
+> Kept for comparison. Its motors are far stronger than real ones and its wheels overlap, so the cube tumbles into place.
+
+The first focused version of Phase 1:
+
+| File | Purpose |
+| :--- | :--- |
+| [`notebooks/standup_colab.ipynb`](notebooks/standup_colab.ipynb) | Trains on a Colab GPU and downloads the results |
+| [`scripts/train_standup.py`](scripts/train_standup.py) | The training itself; saves a policy at 41 points along the way |
+| [`scripts/standup_report.py`](scripts/standup_report.py) | Tests every saved policy, then makes the chart, videos and offline replay page |
+| [`tests/test_standup.py`](tests/test_standup.py) | Physics checks, plus a hand-written controller that proves the task is possible |
+
+Unzip the Colab download into `runs/standup`, then run:
+
+```bash
+uv run --no-project --with-editable . --with mujoco --with mujoco-mjx --with brax --with "imageio[ffmpeg]" --with matplotlib python scripts/standup_report.py --run runs/standup
+```
+
+The replay page (`runs/standup/report/replay.html`) needs no Python: just open it.
+
+**Physics note:** the `implicitfast` integrator set in `cube.xml` does not treat gyroscopic forces
+implicitly. With fast wheels that becomes unstable: from roughly 1,500 RPM the cube gains energy from nothing, and
+by 2,500 RPM the simulation blows up. The stand-up task trains with RK4 and is
+tested with MuJoCo's fully implicit integrator at 1 kHz. The older `scripts/train.py` and `scripts/colab_run.py`
+still use the original setting.
+
+---
+
 ## Modular Architecture
 
 Inspired by [`google-deepmind/mujoco_playground`](https://github.com/google-deepmind/mujoco_playground), shared physics utilities, training infrastructure, and visualization pipelines are decoupled from individual experiments:
