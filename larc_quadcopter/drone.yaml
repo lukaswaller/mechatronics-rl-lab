@@ -1,0 +1,17 @@
+# The drone. Every number the club must measure lives here. Retrain after changing them.
+# source: "X500" = PX4's own Gazebo model of the Holybro X500 V2; "guess" = replace with a measurement.
+mass_kg: 2.064              # X500. Weigh the drone ready to fly, battery in.
+arm_x_m: 0.174              # X500. Centre to motor, forward/back.
+arm_y_m: 0.174              # X500. Centre to motor, left/right.
+inertia_kgm2: [0.0236, 0.0236, 0.0438]   # X500 body + rotors. Swing test (roll, pitch, yaw).
+max_thrust_n: 13.0          # guess. One motor at full throttle on a FULL battery, on a thrust stand.
+                            # The X500 model has 8.55 N, which is too weak to fly on three motors.
+rated_speed_rads: 1000.0    # X500. Rotor speed at max_thrust_n (from ESC telemetry).
+torque_per_thrust_m: 0.016  # X500. Reaction torque / thrust, from the thrust stand.
+rotor_inertia_kgm2: 2.65e-5 # X500
+motor_lag_up_s: 0.03        # guess. Time to reach 63% of a throttle step up.
+motor_lag_down_s: 0.04      # guess. Same, throttle down.
+rotor_drag: 8.3e-5          # guess. Sideways drag per rotor, N per (m/s) per (rad/s).
+body_drag: 0.045            # guess. N per (m/s)^2.
+yaw_drag: 1.5e-4            # guess. N m per (rad/s)^2.
+gyro_limit_rads: 34.9       # 2000 deg/s, the usual IMU range.
